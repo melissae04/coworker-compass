@@ -12,9 +12,6 @@
  *   WEBAPP_SHARED_KEY         Random string; appended to the Web App URL as ?k=<value>
  */
 
-/** Master kill switch for real DMs. Set to false at launch (Decision #17). */
-var TEST_MODE = true;
-
 var CONFIG = {
   /**
    * Decision #3. When true, a view submission is acknowledged instantly and the
@@ -47,8 +44,7 @@ var CONFIG = {
     METRO_REGIONS: 'Metro Regions',
     TRAVEL_LOG: 'Travel Log',
     OVERRIDES: 'Overrides',
-    ERROR_LOG: 'Error Log',
-    TEST_USERS: 'Test Users'
+    ERROR_LOG: 'Error Log'
   },
 
   /**
@@ -83,19 +79,13 @@ var CONFIG = {
       city: ['Override City', 'City'],
       cluster: ['Override Metro Cluster', 'Metro Cluster', 'Cluster'],
       updatedAt: ['Last Updated', 'Updated At', 'Updated']
-    },
-    TEST_USERS: {
-      slackUserId: ['Slack User ID', 'Slack ID'],
-      email: ['Email', 'Email Address'],
-      isTestUser: ['is_test_user', 'Is Test User', 'Test User']
     }
   },
 
   /** Column layouts used when a tab has to be created from scratch. */
   NEW_TAB_HEADERS: {
     OVERRIDES: ['Slack User ID', 'Email', 'Name', 'Override City', 'Override Metro Cluster', 'Last Updated'],
-    ERROR_LOG: ['Timestamp', 'Slack User ID', 'Command', 'Error Message'],
-    TEST_USERS: ['Slack User ID', 'Email', 'is_test_user', 'Note']
+    ERROR_LOG: ['Timestamp', 'Slack User ID', 'Command', 'Error Message']
   },
 
   /** Slack modal identifiers. Referenced by both the modal builders and handlers. */
@@ -104,6 +94,8 @@ var CONFIG = {
     HOME_CALLBACK_ID: 'cowork_compass_home',
     BLOCK_CITY: 'block_city',
     ACTION_CITY: 'action_city',
+    BLOCK_CITY_OTHER: 'block_city_other',
+    ACTION_CITY_OTHER: 'action_city_other',
     BLOCK_START: 'block_start',
     ACTION_START: 'action_start',
     BLOCK_END: 'block_end',
@@ -115,6 +107,36 @@ var CONFIG = {
   COMMANDS: {
     TRAVEL: '/travel',
     TRAVEL_HOME: '/travel-home'
+  },
+
+  /**
+   * The city dropdown on both forms, filled from the Metro Regions tab.
+   *
+   * The list is cached because a slash command has three seconds to open its
+   * form and a Sheet read can take one of them. The cache is rewritten every
+   * time a submission is processed, and by running refreshCityList() from the
+   * editor, so a city added to Metro Regions shows up after either.
+   *
+   * Slack allows 100 options in a dropdown. Past that the forms fall back to a
+   * plain text box.
+   */
+  CITY_PICKER: {
+    ENABLED: true,
+    CACHE_KEY: 'cowork_compass_city_list_v1',
+    CACHE_SECONDS: 21600,
+    MAX_OPTIONS: 100
+  },
+
+  /**
+   * How forgiving the free-text city box is. See 12_Cities.js.
+   * MIN_PREFIX_LENGTH: "New York" may complete to "New York City"; "San" may not.
+   * MIN_FUZZY_LENGTH:  shorter names are never spell-corrected ("Rome" is not "Frome").
+   * TWO_EDIT_LENGTH:   names this long may be two letters off; shorter ones, one.
+   */
+  CITY_MATCH: {
+    MIN_PREFIX_LENGTH: 4,
+    MIN_FUZZY_LENGTH: 5,
+    TWO_EDIT_LENGTH: 8
   },
 
   /** Property key prefix for the deferred job queue. */

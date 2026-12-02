@@ -139,7 +139,7 @@ describe('slash command routing', () => {
     assert.strictEqual(view.callback_id, 'cowork_compass_trip');
     const blockIds = view.blocks.map((block) => block.block_id).filter(Boolean);
     assert.deepStrictEqual(Array.from(blockIds),
-      ['block_city', 'block_start', 'block_end', 'block_notes']);
+      ['block_city', 'block_city_other', 'block_start', 'block_end', 'block_notes']);
   });
 
   it('uses native date pickers, not text inputs (Decision #16)', () => {
@@ -154,13 +154,14 @@ describe('slash command routing', () => {
     assert.strictEqual(types.block_end, 'datepicker');
   });
 
-  it('opens the single-field modal for /travel-home', () => {
+  it('opens the city-only modal for /travel-home', () => {
     const app = bootstrap();
     app.doPost(slackRequest({ command: '/travel-home', trigger_id: 'T1', token: 'verify-token' }));
     const view = JSON.parse(app._recorder.slackCalls[0].params.payload).view;
     assert.strictEqual(view.callback_id, 'cowork_compass_home');
     const inputs = view.blocks.filter((block) => block.type === 'input');
-    assert.strictEqual(inputs.length, 1);
+    assert.deepStrictEqual(Array.from(inputs.map((block) => block.block_id)),
+      ['block_city', 'block_city_other']);
   });
 });
 
@@ -231,46 +232,14 @@ describe('queued trip processing', () => {
     assert.strictEqual(grid[grid.length - 1][0], 'Yellow cells are the only ones to edit.');
   });
 
-  it('suppresses the DM for an unflagged user while TEST_MODE is on (Decision #17)', () => {
+  it('sends the DM to whoever submitted', () => {
     const app = bootstrap();
-    submitAndDrain(app, { city: 'Los Angeles', start: '2026-12-01', end: '2026-12-03' });
-
-    assert.strictEqual(slackMethods(app).indexOf('chat.postMessage'), -1);
-    const suppressed = app._recorder.appendedRows.filter(
-      (entry) => entry.sheet === 'Error Log' && /suppressed by TEST_MODE/.test(entry.row[2]));
-    assert.strictEqual(suppressed.length, 1);
-    assert.ok(/are also there/.test(suppressed[0].row[3]));
-  });
-
-  it('sends the DM to a flagged test user', () => {
-    const app = bootstrap({
-      sheetData: {
-        'Test Users': [
-          ['Slack User ID', 'Email', 'is_test_user', 'Note'],
-          ['U_MEL', 'melissa@evolution.team', true, 'dev']
-        ]
-      }
-    });
-    submitAndDrain(app, { city: 'Los Angeles', start: '2026-12-01', end: '2026-12-03' });
-
-    const dm = app._recorder.slackCalls.find((call) => call.url.indexOf('chat.postMessage') !== -1);
-    assert.ok(dm, 'expected a DM');
-    const body = JSON.parse(dm.params.payload);
-    assert.strictEqual(body.channel, 'U_MEL');
-    assert.ok(body.text.indexOf('You’re in Los Angeles') !== -1);
-    assert.ok(body.text.indexOf('Roth Herrlinger') !== -1);
-  });
-
-  it('sends the DM to everyone once TEST_MODE is off', () => {
-    const app = bootstrap();
-    app.TEST_MODE = false;
     submitAndDrain(app, { city: 'Los Angeles', start: '2026-12-01', end: '2026-12-03' });
     assert.ok(slackMethods(app).indexOf('chat.postMessage') !== -1);
   });
 
   it('does not match the traveller against their own just-logged trip', () => {
     const app = bootstrap();
-    app.TEST_MODE = false;
     submitAndDrain(app, { city: 'Los Angeles', start: '2026-12-01', end: '2026-12-03' });
     const dm = app._recorder.slackCalls.find((call) => call.url.indexOf('chat.postMessage') !== -1);
     assert.strictEqual(JSON.parse(dm.params.payload).text.indexOf('Melissa Eisler'), -1);
@@ -278,7 +247,6 @@ describe('queued trip processing', () => {
 
   it('drains the queue exactly once', () => {
     const app = bootstrap();
-    app.TEST_MODE = false;
     submitAndDrain(app, { city: 'Los Angeles', start: '2026-12-01', end: '2026-12-03' });
     const firstCount = slackMethods(app).filter((method) => method === 'chat.postMessage').length;
     app.processJobQueue();
@@ -301,7 +269,6 @@ describe('queued trip processing', () => {
         'chat.postMessage': { ok: false, error: 'channel_not_found' }
       }
     });
-    app.TEST_MODE = false;
     assert.doesNotThrow(() => {
       submitAndDrain(app, { city: 'Los Angeles', start: '2026-12-01', end: '2026-12-03' });
     });
@@ -361,11 +328,7 @@ describe('/travel-home override (Decision #12)', () => {
   });
 
   it('confirms in the agreed wording', () => {
-    const app = bootstrap({
-      sheetData: {
-        'Test Users': [['Slack User ID', 'is_test_user'], ['U_MEL', true]]
-      }
-    });
+    const app = bootstrap();
     submitHome(app, 'Austin');
     const dm = app._recorder.slackCalls.find((call) => call.url.indexOf('chat.postMessage') !== -1);
     assert.strictEqual(JSON.parse(dm.params.payload).text,
@@ -374,7 +337,6 @@ describe('/travel-home override (Decision #12)', () => {
 
   it('feeds the override back into home-base matching', () => {
     const app = bootstrap({
-      sheetData: { 'Test Users': [['Slack User ID', 'is_test_user'], ['U_MEL', true]] },
       slackResponses: {
         'users.info': {
           ok: true,
@@ -384,7 +346,6 @@ describe('/travel-home override (Decision #12)', () => {
         'chat.postMessage': { ok: true }
       }
     });
-    app.TEST_MODE = false;
 
     // Dan has no public location; he sets one, then Melissa's LA trip should find him.
     app.doPost(slackRequest({
@@ -416,7 +377,6 @@ describe('Error Log fallback', () => {
         'chat.postMessage': { ok: true }
       }
     });
-    app.TEST_MODE = false;
     app.doPost(slackRequest({
       payload: JSON.stringify({
         type: 'view_submission', token: 'verify-token', user: { id: 'U_NEW' },

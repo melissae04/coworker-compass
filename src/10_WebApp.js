@@ -166,11 +166,11 @@ function routeSlashCommand_(params) {
   var command = cleanText_(params.command).toLowerCase();
 
   if (command === CONFIG.COMMANDS.TRAVEL) {
-    slackViewsOpen_(params.trigger_id, buildTripModal_());
+    slackViewsOpen_(params.trigger_id, buildTripModal_(undefined, loadCityOptions_()));
     return ackEmpty_();
   }
   if (command === CONFIG.COMMANDS.TRAVEL_HOME) {
-    slackViewsOpen_(params.trigger_id, buildHomeModal_());
+    slackViewsOpen_(params.trigger_id, buildHomeModal_(undefined, loadCityOptions_()));
     return ackEmpty_();
   }
 
@@ -199,13 +199,14 @@ function routeInteraction_(params) {
 function handleTripSubmit_(payload) {
   var M = CONFIG.MODAL;
   var view = payload.view;
-  var city = cleanText_(readViewValue_(view, M.BLOCK_CITY, M.ACTION_CITY).value);
+  var city = readCityValue_(view);
   var startIso = cleanText_(readViewValue_(view, M.BLOCK_START, M.ACTION_START).selected_date);
   var endIso = cleanText_(readViewValue_(view, M.BLOCK_END, M.ACTION_END).selected_date);
   var notes = cleanText_(readViewValue_(view, M.BLOCK_NOTES, M.ACTION_NOTES).value);
 
   var errors = {};
   if (!city) errors[M.BLOCK_CITY] = 'Enter a destination city.';
+  if (city.length > 80) errors[M.BLOCK_CITY] = 'That city name is too long.';
   if (!startIso) errors[M.BLOCK_START] = 'Pick a start date.';
   if (!endIso) errors[M.BLOCK_END] = 'Pick an end date.';
   if (startIso && endIso && endIso < startIso) {
@@ -231,7 +232,7 @@ function handleTripSubmit_(payload) {
  */
 function handleHomeSubmit_(payload) {
   var M = CONFIG.MODAL;
-  var city = cleanText_(readViewValue_(payload.view, M.BLOCK_CITY, M.ACTION_CITY).value);
+  var city = readCityValue_(payload.view);
 
   if (!city) {
     var errors = {};

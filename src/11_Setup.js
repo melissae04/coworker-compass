@@ -6,15 +6,14 @@
  */
 
 /**
- * Creates the Overrides, Error Log and Test Users tabs if they are missing.
+ * Creates the Overrides and Error Log tabs if they are missing.
  * Safe to run repeatedly; existing tabs are left untouched.
  */
 function setupSheetTabs() {
   ensureTab_(CONFIG.TABS.OVERRIDES, CONFIG.NEW_TAB_HEADERS.OVERRIDES);
   ensureTab_(CONFIG.TABS.ERROR_LOG, CONFIG.NEW_TAB_HEADERS.ERROR_LOG);
-  ensureTab_(CONFIG.TABS.TEST_USERS, CONFIG.NEW_TAB_HEADERS.TEST_USERS);
   console.log('Tabs ready: ' + [
-    CONFIG.TABS.OVERRIDES, CONFIG.TABS.ERROR_LOG, CONFIG.TABS.TEST_USERS
+    CONFIG.TABS.OVERRIDES, CONFIG.TABS.ERROR_LOG
   ].join(', '));
 }
 
@@ -61,12 +60,6 @@ function diagnoseSheet() {
   var overrides = loadOverrides_();
   report.push('Overrides: ' + overrides.rows.length + ' rows.');
 
-  var testUsers = loadTestUsers_();
-  report.push('Test Users: ' + Object.keys(testUsers.slackIds).length + ' Slack IDs, ' +
-    Object.keys(testUsers.emails).length + ' emails flagged.');
-  report.push('TEST_MODE is ' + (TEST_MODE ? 'ON — only flagged test users receive DMs.'
-    : 'OFF — everyone receives DMs.'));
-
   var text = report.join('\n');
   console.log(text);
   return text;
@@ -84,11 +77,14 @@ function diagnoseSheet() {
  * @return {string} The DM that would be sent.
  */
 function previewMatch(travelerName, city, startIso, endIso) {
-  var metroIndex = loadMetroIndex_();
+  var metro = loadMetroRegions_();
+  var metroIndex = metro.index;
+  var place = resolveSubmittedCity_(city, metro.cities);
   var trip = {
     name: travelerName,
-    city: city,
-    cluster: lookupCluster_(city, metroIndex),
+    city: place.city,
+    typedCity: place.corrected ? place.typed : '',
+    cluster: lookupCluster_(place.city, metroIndex),
     startIso: startIso,
     endIso: endIso
   };
@@ -106,6 +102,23 @@ function previewMatch(travelerName, city, startIso, endIso) {
   var text = buildTripMessage_(trip, matches.names, matches.clusterKnown);
   console.log(text);
   return text;
+}
+
+/**
+ * Rereads Metro Regions into the cached list behind the form dropdowns. Run it
+ * after adding a city if you want it in the dropdown straight away; otherwise
+ * it appears after the next submission.
+ * @return {string}
+ */
+function refreshCityList() {
+  var cities = loadMetroRegions_().cities;
+  var summary = 'City dropdown now lists ' + cities.length + ' cities.';
+  if (cities.length > CONFIG.CITY_PICKER.MAX_OPTIONS) {
+    summary += ' That is over Slack\'s limit of ' + CONFIG.CITY_PICKER.MAX_OPTIONS +
+      ', so the forms will show a text box instead.';
+  }
+  console.log(summary);
+  return summary;
 }
 
 /**

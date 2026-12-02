@@ -64,7 +64,8 @@ function resolveTraveler_(slackUserId, directory) {
  */
 function processTripJob_(job) {
   var directory = loadDirectory_();
-  var metroIndex = loadMetroIndex_();
+  var metro = loadMetroRegions_();
+  var metroIndex = metro.index;
   var overrides = loadOverrides_();
   // Loaded before the append so the traveller's brand-new row is not a
   // candidate for matching against itself.
@@ -77,10 +78,17 @@ function processTripJob_(job) {
       traveler.name + '" (email: ' + (traveler.email || 'unknown') + ').');
   }
 
-  var cluster = lookupCluster_(job.city, metroIndex);
+  // Settle what was typed onto a known spelling before anything is stored, so
+  // the Travel Log, the matching and the DM all use the same name.
+  var place = resolveSubmittedCity_(job.city, metro.cities,
+    travelLog.filter(function (other) { return !other.cluster; })
+      .map(function (other) { return other.city; }));
+
+  var cluster = lookupCluster_(place.city, metroIndex);
   var trip = {
     name: traveler.name,
-    city: job.city,
+    city: place.city,
+    typedCity: place.corrected ? place.typed : '',
     cluster: cluster,
     startIso: job.startIso,
     endIso: job.endIso,
@@ -100,9 +108,9 @@ function processTripJob_(job) {
   });
 
   var text = buildTripMessage_(trip, matches.names, matches.clusterKnown);
-  var delivered = deliverDm_(traveler, text, CONFIG.COMMANDS.TRAVEL);
+  slackPostDm_(traveler.slackUserId, text);
 
-  return { text: text, delivered: delivered, matchCount: matches.names.length };
+  return { text: text, delivered: true, matchCount: matches.names.length };
 }
 
 /**
@@ -114,51 +122,23 @@ function processTripJob_(job) {
  */
 function processHomeJob_(job) {
   var directory = loadDirectory_();
-  var metroIndex = loadMetroIndex_();
+  var metro = loadMetroRegions_();
+  var metroIndex = metro.index;
   var traveler = resolveTraveler_(job.slackUserId, directory);
-  var cluster = lookupCluster_(job.city, metroIndex);
+  var place = resolveSubmittedCity_(job.city, metro.cities);
+  var cluster = lookupCluster_(place.city, metroIndex);
 
   var result = upsertOverride_({
     slackUserId: traveler.slackUserId,
     email: traveler.email,
     name: traveler.name,
-    city: job.city,
+    city: place.city,
     cluster: cluster
   });
 
-  var text = buildOverrideMessage_(job.city, !!cluster);
-  var delivered = deliverDm_(traveler, text, CONFIG.COMMANDS.TRAVEL_HOME);
-
-  return { text: text, delivered: delivered, created: result.created };
-}
-
-/**
- * Decision #17 — while TEST_MODE is on, matching runs against the full real
- * Directory and Travel Log but only flagged test users actually receive a DM.
- * Everyone else's message is written to the Error Log instead of sent, so the
- * output can still be checked.
- *
- * @param {{slackUserId: string, email: string, name: string}} traveler
- * @param {string} text
- * @param {string} command
- * @return {boolean} True when the DM was actually sent.
- */
-function deliverDm_(traveler, text, command) {
-  if (TEST_MODE && !isTestUser_(traveler)) {
-    logError_(traveler.slackUserId, command + ' (suppressed by TEST_MODE)',
-      'Would have sent to ' + traveler.name + ': ' + text);
-    return false;
-  }
+  var text = buildOverrideMessage_(place.city, !!cluster,
+    place.corrected ? place.typed : '');
   slackPostDm_(traveler.slackUserId, text);
-  return true;
-}
 
-/**
- * @param {{slackUserId: string, email: string}} traveler
- * @return {boolean}
- */
-function isTestUser_(traveler) {
-  var testUsers = loadTestUsers_();
-  if (traveler.slackUserId && testUsers.slackIds[traveler.slackUserId]) return true;
-  return !!(traveler.email && testUsers.emails[traveler.email]);
+  return { text: text, delivered: true, created: result.created };
 }

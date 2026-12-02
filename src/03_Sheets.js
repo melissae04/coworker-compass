@@ -135,15 +135,73 @@ function loadDirectory_() {
  * @return {!Object<string, string>} Normalised city key -> cluster label.
  */
 function loadMetroIndex_() {
+  return loadMetroRegions_().index;
+}
+
+/**
+ * Metro Regions as both the lookup and the list of city names as written.
+ * Reading it also refreshes the cached list behind the form dropdowns, so the
+ * cache is kept warm by ordinary use.
+ * @return {{index: !Object<string, string>, cities: !Array<string>}}
+ */
+function loadMetroRegions_() {
   var tab = readTab_(CONFIG.TABS.METRO_REGIONS, CONFIG.HEADERS.METRO_REGIONS);
   var index = {};
+  var cities = [];
   tab.rows.forEach(function (row) {
     var city = cleanText_(row.city);
     var cluster = cleanText_(row.cluster);
     if (!city || !cluster || isBlankLocation_(cluster)) return;
-    index[normalizeKey_(city)] = cluster;
+    var key = normalizeKey_(city);
+    if (!index[key]) cities.push(city);
+    index[key] = cluster;
   });
-  return index;
+  cacheCityList_(cities);
+  return { index: index, cities: cities };
+}
+
+/**
+ * Stores the dropdown's city list. Never throws: the cache is a speed-up, and
+ * a failure here must not break the submission that triggered it.
+ * @param {!Array<string>} cities
+ */
+function cacheCityList_(cities) {
+  try {
+    CacheService.getScriptCache().put(CONFIG.CITY_PICKER.CACHE_KEY,
+      JSON.stringify(cities), CONFIG.CITY_PICKER.CACHE_SECONDS);
+  } catch (err) {
+    console.error('Could not cache the city list: ' + err);
+  }
+}
+
+/**
+ * City names for the form dropdowns, sorted for display. Served from the cache
+ * when possible; otherwise read from the Sheet, which also refills the cache.
+ * Returns [] on any failure so the caller can fall back to a text box.
+ * @return {!Array<string>}
+ */
+function loadCityOptions_() {
+  if (!CONFIG.CITY_PICKER.ENABLED) return [];
+  var cities = null;
+  try {
+    var cached = CacheService.getScriptCache().get(CONFIG.CITY_PICKER.CACHE_KEY);
+    if (cached) cities = JSON.parse(cached);
+  } catch (err) {
+    cities = null;
+  }
+  if (!cities || !cities.length) {
+    try {
+      cities = loadMetroRegions_().cities;
+    } catch (err) {
+      console.error('Could not read the city list: ' + err);
+      return [];
+    }
+  }
+  return cities.slice().sort(function (a, b) {
+    var left = normalizeKey_(a);
+    var right = normalizeKey_(b);
+    return left < right ? -1 : (left > right ? 1 : 0);
+  });
 }
 
 /**
@@ -203,37 +261,6 @@ function loadOverrides_() {
   });
 
   return { rows: rows, bySlackId: bySlackId, byEmail: byEmail, byName: byName };
-}
-
-/**
- * Test-user allowlist for the DM suppression flag (Decision #17).
- * @return {{slackIds: !Object<string, boolean>, emails: !Object<string, boolean>}}
- */
-function loadTestUsers_() {
-  var result = { slackIds: {}, emails: {} };
-  if (!getSheetOrNull_(CONFIG.TABS.TEST_USERS)) return result;
-
-  var tab = readTab_(CONFIG.TABS.TEST_USERS, CONFIG.HEADERS.TEST_USERS);
-  tab.rows.forEach(function (row) {
-    if (!isTruthyCell_(row.isTestUser)) return;
-    var slackUserId = cleanText_(row.slackUserId);
-    var email = cleanText_(row.email).toLowerCase();
-    if (slackUserId) result.slackIds[slackUserId] = true;
-    if (email) result.emails[email] = true;
-  });
-  return result;
-}
-
-/**
- * Reads a checkbox / TRUE / yes / 1 cell.
- * @param {*} value
- * @return {boolean}
- */
-function isTruthyCell_(value) {
-  if (value === true) return true;
-  if (value === false || value === '' || value === null || value === undefined) return false;
-  var key = normalizeKey_(value);
-  return key === 'true' || key === 'yes' || key === 'y' || key === '1';
 }
 
 /**
