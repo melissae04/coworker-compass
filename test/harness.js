@@ -17,7 +17,7 @@ const SRC_DIR = path.join(__dirname, '..', 'src');
 
 /** A recorder that fake services write to, so tests can assert on side effects. */
 function createRecorder() {
-  return { slackCalls: [], errorLog: [], appendedRows: [], properties: {}, triggers: [] };
+  return { slackCalls: [], errorLog: [], appendedRows: [], properties: {}, triggers: [], cache: {} };
 }
 
 /**
@@ -107,6 +107,14 @@ function makeStubs(recorder, options) {
         const index = recorder.triggers.indexOf(trigger._ref);
         if (index >= 0) recorder.triggers.splice(index, 1);
       }
+    },
+
+    CacheService: {
+      getScriptCache: () => ({
+        get: (key) => (key in recorder.cache ? recorder.cache[key] : null),
+        put: (key, value) => { recorder.cache[key] = value; },
+        remove: (key) => { delete recorder.cache[key]; }
+      })
     },
 
     LockService: {

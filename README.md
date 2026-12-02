@@ -39,7 +39,7 @@ immediately; a trigger then does the sheet reads, the matching and the DM. See
 
 | Path | What it is |
 | --- | --- |
-| `src/00_Config.js` | Tab names, header aliases, feature flags, `TEST_MODE` |
+| `src/00_Config.js` | Tab names, header aliases, feature flags |
 | `src/01_Text.js` | Name/city normalisation and the Oxford-comma list grammar |
 | `src/02_Dates.js` | ISO date handling, overlap and active-trip rules |
 | `src/03_Sheets.js` | All Sheet reads and writes, located by header text |
@@ -73,6 +73,7 @@ home-base matches the Matches tab counts.
 | --- | --- |
 | Informational only, no intro offers | `05_Messages.js` |
 | Native date pickers, no free-text dates | `07_Modals.js` |
+| City dropdown fed from Metro Regions, with forgiving free-text matching | `07_Modals.js`, `12_Cities.js` |
 | Immediate ack, deferred processing | `09_Queue.js`, `10_WebApp.js` |
 | Identity by Slack email | `resolveTraveler_` in `08_Handlers.js` |
 | Override → Directory → unmatched | `resolveLocation_` in `04_Matching.js` |
@@ -83,14 +84,11 @@ home-base matches the Matches tab counts.
 | One merged, deduplicated, uncapped name list | `computeMatches_`, `joinNames_` |
 | `/travel-home` updates in place | `upsertOverride_` in `03_Sheets.js` |
 | Errors written to the Error Log tab | `logError_` in `03_Sheets.js` |
-| Test-mode DM suppression | `TEST_MODE` in `00_Config.js`, `deliverDm_` |
 
 ## Before launch
 
-`TEST_MODE` at the top of `src/00_Config.js` is `true`. While it is on, matching
-runs against the full real Directory and Travel Log, but only people flagged in
-the Test Users tab actually receive a DM — everyone else's message is written to
-the Error Log instead. Set it to `false` to go live.
+There is no test mode. Once the Slack app is installed, anyone in the workspace
+who runs a command gets a real DM, so test before announcing the commands.
 
 Two things still need resolving outside the code. Read
 [`docs/OPEN-ITEMS.md`](docs/OPEN-ITEMS.md) before deploying — one of them

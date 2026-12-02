@@ -36,8 +36,8 @@ it like a password: it goes in the Slack app's request URLs and nowhere else.
 
 ## 3. Create the new tabs
 
-Run `setupSheetTabs` once from the Apps Script editor. It creates **Overrides**,
-**Error Log** and **Test Users** and leaves any existing tab alone.
+Run `setupSheetTabs` once from the Apps Script editor. It creates **Overrides**
+and **Error Log** and leaves any existing tab alone.
 
 Then run `diagnoseSheet`. It reads every tab and reports what it found without
 writing anything — number of people, how many have a location, how many have an
@@ -78,16 +78,15 @@ a job until the next submission.
 
 ## 7. Test
 
-1. Add yourself and Roth to the **Test Users** tab with `is_test_user` set to
-   `TRUE`. `TEST_MODE` is already `true`.
-2. Run `/travel` in Slack. Log a trip to Los Angeles. You should get a DM within
-   a few seconds.
-3. Have someone not on the test list run `/travel`. They should get nothing, and
-   the DM they would have received should appear in the **Error Log** tab.
-4. Run `/travel-home`, set a city, check the **Overrides** tab, then run it again
+There is no test mode: once the Slack app is installed, anyone in the workspace
+who runs a command gets a real DM. Test before announcing the commands.
+
+1. Run `/travel` in Slack. Log a trip to Los Angeles. You should get a DM within
+   a minute.
+2. Run `/travel-home`, set a city, check the **Overrides** tab, then run it again
    with a different city and confirm the same row updated rather than a second
    row appearing.
-5. Try a city that is not in Metro Regions and confirm the message explains it.
+3. Try a city that is not in Metro Regions and confirm the message explains it.
 
 `previewMatch('Melissa Eisler', 'Los Angeles', '2026-11-03', '2026-11-05')` runs
 the whole match against live data and returns the DM text without writing a trip
@@ -95,9 +94,10 @@ or sending anything. Use it freely.
 
 ## 8. Launch
 
-Set `TEST_MODE = false` in `src/00_Config.js`, push, and create a **new
+Delete any test rows from the **Travel Log** and **Overrides** tabs, then
+announce the commands. After any later code change, push and create a **new
 deployment version** — editing the code does not change what a deployed version
-serves. Then announce the commands.
+serves.
 
 ## Operating notes
 
@@ -111,3 +111,15 @@ serves. Then announce the commands.
 - **New joiners**: add them to the Directory tab. Until then, their `/travel`
   trips are logged under their Slack profile name and a warning is written to
   the Error Log.
+
+## Adding a city
+
+Add a row to the **Metro Regions** tab (city, metro cluster). The city then
+appears in the dropdown on `/travel` and `/travel-home` after the next
+submission anyone makes, or straight away if you run `refreshCityList` from the
+Apps Script editor.
+
+People can still type a city that is not in the dropdown. Typed text is matched
+to the list where it is clearly the same place ("New York", "Austin, TX",
+"San Fransisco"); when that happens the DM says what it was matched to. Slack
+allows 100 cities in a dropdown; past that the forms fall back to a text box.

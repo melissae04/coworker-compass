@@ -9,7 +9,9 @@
 /**
  * Builds the traveller's confirmation DM.
  *
- * @param {{city: string, startIso: string, endIso: string}} trip
+ * @param {{city: string, startIso: string, endIso: string,
+ *          typedCity: (string|undefined)}} trip typedCity is set only when the
+ *     city was matched from something spelled differently.
  * @param {!Array<string>} names Deduplicated match list.
  * @param {boolean} clusterKnown False when the destination is missing from
  *     Metro Regions (Decision #7).
@@ -31,6 +33,7 @@ function buildTripMessage_(trip, names, clusterKnown, todayIsoOverride) {
   if (!clusterKnown) {
     lines.push(buildUnknownCityNote_(trip.city));
   }
+  if (trip.typedCity) lines.push(buildCorrectionNote_(trip.typedCity, trip.city));
 
   return lines.join(' ');
 }
@@ -47,16 +50,31 @@ function buildUnknownCityNote_(city) {
 }
 
 /**
+ * Said whenever the app settled typed text onto a differently spelled city, so
+ * a wrong guess is visible to the person who can spot it.
+ * @param {string} typed
+ * @param {string} city
+ * @return {string}
+ */
+function buildCorrectionNote_(typed, city) {
+  return '(You typed “' + typed + '” and I matched it to ' + city +
+    '. If that’s the wrong place, let an admin know.)';
+}
+
+/**
  * Decision #12 — confirmation for /travel-home.
  * @param {string} city
  * @param {boolean} clusterKnown
+ * @param {string=} typedCity Set only when the city was matched from something
+ *     spelled differently.
  * @return {string}
  */
-function buildOverrideMessage_(city, clusterKnown) {
+function buildOverrideMessage_(city, clusterKnown, typedCity) {
   var message = 'Got it — you’re now set as based in ' + city + ' for travel matching.';
   if (!clusterKnown) {
     message += ' Heads up: ' + city + ' isn’t in our metro list yet, so home-base ' +
       'matching won’t fire for you until an admin adds it to Metro Regions.';
   }
+  if (typedCity) message += ' ' + buildCorrectionNote_(typedCity, city);
   return message;
 }
